@@ -1,0 +1,14 @@
+This is a threat meter for World of Warcraft that mimics the style of Final Fantasy XIV's enemy list.
+
+For each enemy in combat, they should be added to a small vertical list with a small version of their health bar below the text.
+If they are casting a spell, it should show the cast bar to the right of their name with the spell name over the cast bar.
+Clicking any of the enemies with the mouse will cause you to target them.
+Middle clicking one will use a defined taunt skill or macro ("Growl" for Druids, etc)
+
+To the left of each name is a colored icon indicating how much threat you have against that target vs the tank.
+
+Green Circle : 0% to 50% of tank threat
+yellow triangle pointed up: 50% to 80%
+orange triangle pointed down: 80% - 99%
+red square: 100% to 125%
+red star : 125%+

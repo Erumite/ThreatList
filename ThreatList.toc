@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: ThreatList
+## Notes: FFXIV-style enemy threat list HUD with health bars, cast bars, and threat icons.
+## Author: ThreatList
+## Version: 1.0.0
+## SavedVariables: ThreatListDB
+
+Core.lua
+Threat.lua
+Units.lua
+UI.lua
