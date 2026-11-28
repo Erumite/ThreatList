@@ -7,8 +7,8 @@ NS.Threat = Threat
 -- Tier 1: Green Circle        (0% to 50% of tank threat)
 -- Tier 2: Yellow Up Triangle  (50% to 80%)
 -- Tier 3: Orange Down Triangle (80% to 99%)
--- Tier 4: Red Square          (100% to 125%; or tanking with 100-125% lead over #2)
--- Tier 5: Red Star            (125%+; or tanking with 125%+ lead over #2)
+-- Tier 4: Red Square          (100% to 200%; or tanking with <=200% lead over #2)
+-- Tier 5: Red Star            (>200%; or tanking with >200% lead over #2)
 Threat.TIERS = {
     [1] = {
         key = "LOW",
@@ -30,13 +30,13 @@ Threat.TIERS = {
     },
     [4] = {
         key = "TANKING",
-        label = "100-125%",
+        label = "100-200%",
         texture = "Interface\\AddOns\\ThreatList\\Media\\threat_red_square",
         color = { 1.00, 0.22, 0.22 },
     },
     [5] = {
         key = "OVER_TANK",
-        label = "125%+",
+        label = ">200%",
         texture = "Interface\\AddOns\\ThreatList\\Media\\threat_red_star",
         color = { 1.00, 0.12, 0.24 },
     },
@@ -209,12 +209,12 @@ function Threat.ShouldGlowForTier(tier, glowMode, roleOverride, glowEnabled, glo
 end
 
 --- Classify a threat percentage into tiers 1..5.
---- Thresholds from spec.txt:
----   0% - 50%   -> 1 (Green Circle)
----  50% - 80%   -> 2 (Yellow Triangle Up)
----  80% - 99%   -> 3 (Orange Triangle Down)
---- 100% - 125%  -> 4 (Red Square)
---- 125%+        -> 5 (Red Star)
+--- Thresholds:
+---   0% - 50%    -> 1 (Green Circle)
+---  50% - 80%    -> 2 (Yellow Triangle Up)
+---  80% - 99%    -> 3 (Orange Triangle Down)
+--- 100% - 200%   -> 4 (Red Square)
+--- >200%         -> 5 (Red Star)
 function Threat.ClassifyPercent(pct)
     if type(pct) ~= "number" or pct < 50 then
         return 1
@@ -222,7 +222,7 @@ function Threat.ClassifyPercent(pct)
         return 2
     elseif pct < 100 then
         return 3
-    elseif pct < 125 then
+    elseif pct <= 200 then
         return 4
     else
         return 5
@@ -342,21 +342,21 @@ function Threat.EvaluateUnit(mobUnit)
     if safeIsTanking ~= nil then
         if safeIsTanking then
             -- Player has aggro (is tanking): compare player threat vs #2 threat in group.
-            -- 100%-125% of #2 -> Red Square (4)
-            -- 125%+ of #2     -> Red Star   (5)
+            -- 100%-200% of #2 -> Red Square (4)
+            -- >200% of #2     -> Red Star   (5)
             local secondThreatVal, secondRawPct = Threat.GetSecondThreatForUnit(mobUnit)
 
             if safeThreatValue and safeThreatValue > 0 and secondThreatVal and secondThreatVal > 0 then
                 local leadPct = (safeThreatValue / secondThreatVal) * 100
-                local tier = (leadPct >= 125) and 5 or 4
+                local tier = (leadPct > 200) and 5 or 4
                 return tier, true, leadPct
             end
 
             if secondRawPct and secondRawPct > 0 then
                 -- If #2 has X% of tank threat, tank has (100 / X) * 100% of #2's threat.
-                -- e.g. #2 at 80% -> tank lead is 125% (Red Star); #2 at 85% -> 117.6% (Red Square).
+                -- e.g. #2 at 49% -> tank lead is 204.1% (Red Star); #2 at 50% -> 200% (Red Square).
                 local leadPct = (100 / secondRawPct) * 100
-                local tier = (leadPct >= 125) and 5 or 4
+                local tier = (leadPct > 200) and 5 or 4
                 return tier, true, leadPct
             end
 
@@ -365,7 +365,7 @@ function Threat.EvaluateUnit(mobUnit)
             if safeStatus == 2 then
                 return 4, true, 100
             end
-            return 5, true, 125
+            return 5, true, 201
         else
             -- Player does NOT have aggro: use player's threat as % of tank threat.
             -- Blizzard's rawPercentage is (playerThreat / tankThreat) * 100 (255 sentinel when tanking).
