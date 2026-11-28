@@ -12,6 +12,11 @@ A lightweight, display-only World of Warcraft: Forever (`Interface: 16001`) thre
   - **Orange Triangle (Down):** 80% – 99% of tank threat
   - **Red Square:** 100% – 125% (or while tanking: 100% – 125% lead over #2 threat)
   - **Red Star:** 125%+ (or while tanking: 125%+ lead over #2 threat)
+- **Nameplate Threat Icons & Role-Aware Glow:** Optionally places the same threat icon next to each enemy's nameplate (`left`, `right`, `top`, `bottom`, or `off`) and adds a color-coded glow around enemy health bars:
+  - **`auto` (default):** Automatically switches between `dps` and `tank` mode based on your assigned role.
+  - **`dps`:** Glows only when threat is getting high (Orange 80–99%, Red Square 100–125%, or Red Star 125%+).
+  - **`tank`:** Glows whenever threat is **not** a Red Star (under 125% lead or missing aggro).
+  - **`all` / `off`:** Glow on all 5 tiers or disable nameplate glow.
 - **WoW: Forever / 12.0 Secret-Value Safe:** Uses native `StatusBar` pass-through for health, `UnitCastingDuration` / `UnitChannelDuration` with `SetTimerDuration` for cast bars, `SetAlphaFromBoolean` for secret booleans, and safe fallbacks when detailed threat percentages are restricted in instances.
 - **Display-Only HUD:** Mouse-transparent while locked so it never blocks clicks or camera movement in combat.
 
@@ -33,4 +38,7 @@ Copy the `ThreatList` folder into your WoW: Forever AddOns directory:
 | `/tl scale <0.5-2.0>` | Scale the HUD size |
 | `/tl max <1-20>` | Set maximum visible enemy rows (default: 10) |
 | `/tl ooc` | Toggle showing the `ENEMIES` header out of combat |
+| `/tl npicon <left\|right\|top\|bottom\|off>` | Set nameplate threat icon position (default: `left`) |
+| `/tl npiconsize <10-36>` | Set nameplate threat icon size in pixels (default: `18`) |
+| `/tl npglow <auto\|dps\|tank\|all\|off>` | Set nameplate threat glow mode (default: `auto`) |
 | `/tl reset` | Reset position and settings to defaults |

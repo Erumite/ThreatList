@@ -9,3 +9,4 @@ Core.lua
 Threat.lua
 Units.lua
 UI.lua
+Nameplates.lua

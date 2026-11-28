@@ -138,6 +138,8 @@ local function IsValidCombatEnemy(unit, isBoss)
     return IsUnitEngagedWithGroup(unit, isBoss)
 end
 
+Units.IsValidCombatEnemy = IsValidCombatEnemy
+
 local function GetStableOrderKey(unit, safeGUID)
     if safeGUID then
         return safeGUID

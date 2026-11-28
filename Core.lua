@@ -14,6 +14,9 @@ NS.DEFAULTS = {
     relativePoint = "LEFT",
     x = 40,
     y = 80,
+    npIconPos = "left",   -- "left", "right", "top", "bottom", "off"
+    npIconSize = 18,      -- 10..36
+    npGlowMode = "auto",  -- "auto", "dps", "tank", "all", "off"
 }
 
 NS.testMode = false
@@ -120,6 +123,10 @@ local function DoRefresh()
     local enemies = NS.Units and NS.Units:CollectEnemies() or {}
     NS.UI:RenderEnemies(enemies)
 
+    if NS.Nameplates and NS.Nameplates.UpdateAll then
+        NS.Nameplates:UpdateAll()
+    end
+
     -- Keep lightweight ticker active only while enemies are visible or player is in combat
     local inCombat = UnitAffectingCombat and UnitAffectingCombat("player")
     if #enemies > 0 or inCombat then
@@ -147,6 +154,10 @@ driverFrame:SetScript("OnUpdate", function(_, elapsed)
 
     if NS.UI and NS.UI.UpdateFallbackCastBars then
         NS.UI:UpdateFallbackCastBars(elapsed)
+    end
+
+    if NS.Nameplates and NS.Nameplates.UpdatePulse then
+        NS.Nameplates:UpdatePulse(elapsed)
     end
 
     if not isTicking and not needsRefresh then
@@ -210,14 +221,54 @@ local function HandleSlashCommand(input)
         NS.UI:ApplySettings()
         NS.RequestUpdate(true)
         NS.Print("Show header out of combat: " .. (NS.db.showOutOfCombat and "ON" or "OFF"))
+    elseif cmd == "npicon" then
+        local pos = (arg or ""):lower()
+        if pos == "left" or pos == "right" or pos == "top" or pos == "bottom" or pos == "off" then
+            NS.db.npIconPos = pos
+            if NS.Nameplates and NS.Nameplates.UpdateAll then
+                NS.Nameplates:UpdateAll()
+            end
+            NS.Print("Nameplate threat icon set to: " .. pos)
+        else
+            NS.Print("Usage: /tl npicon <left|right|top|bottom|off> (current: " .. tostring(NS.db.npIconPos) .. ")")
+        end
+    elseif cmd == "npiconsize" then
+        local num = math.floor(tonumber(arg) or 0)
+        if num >= 10 and num <= 36 then
+            NS.db.npIconSize = num
+            if NS.Nameplates and NS.Nameplates.UpdateAll then
+                NS.Nameplates:UpdateAll()
+            end
+            NS.Print(string.format("Nameplate icon size set to %dpx.", num))
+        else
+            NS.Print("Usage: /tl npiconsize <10 - 36> (current: " .. tostring(NS.db.npIconSize) .. ")")
+        end
+    elseif cmd == "npglow" then
+        local mode = (arg or ""):lower()
+        if mode == "auto" or mode == "dps" or mode == "tank" or mode == "all" or mode == "off" then
+            NS.db.npGlowMode = mode
+            if NS.Nameplates and NS.Nameplates.UpdateAll then
+                NS.Nameplates:UpdateAll()
+            end
+            local extra = ""
+            if mode == "auto" and NS.Threat and NS.Threat.ResolvePlayerRole then
+                extra = " (detected role: " .. NS.Threat.ResolvePlayerRole() .. ")"
+            end
+            NS.Print("Nameplate glow mode set to: " .. mode .. extra)
+        else
+            NS.Print("Usage: /tl npglow <auto|dps|tank|all|off> (current: " .. tostring(NS.db.npGlowMode) .. ")")
+        end
     else
         NS.Print("Commands:")
-        NS.Print("  /tl unlock | lock   - Unlock or lock frame dragging")
-        NS.Print("  /tl test            - Toggle sample preview (all 5 icons & cast bars)")
-        NS.Print("  /tl scale <0.5-2.0> - Adjust HUD scale")
-        NS.Print("  /tl max <1-20>      - Set maximum visible enemies")
-        NS.Print("  /tl ooc             - Toggle showing frame header out of combat")
-        NS.Print("  /tl reset           - Reset position and settings")
+        NS.Print("  /tl unlock | lock              - Unlock or lock frame dragging")
+        NS.Print("  /tl test                       - Toggle sample preview (all 5 icons & cast bars)")
+        NS.Print("  /tl scale <0.5-2.0>            - Adjust HUD scale")
+        NS.Print("  /tl max <1-20>                 - Set maximum visible enemies")
+        NS.Print("  /tl ooc                        - Toggle showing frame header out of combat")
+        NS.Print("  /tl npicon <left|right|top|bottom|off> - Nameplate threat icon position")
+        NS.Print("  /tl npiconsize <10-36>         - Nameplate threat icon size")
+        NS.Print("  /tl npglow <auto|dps|tank|all|off>     - Nameplate glow mode (DPS: 80%+, Tank: non-star)")
+        NS.Print("  /tl reset                      - Reset position and settings")
     end
 end
 
@@ -254,6 +305,8 @@ local EVENTS = {
     "UNIT_SPELLCAST_NOT_INTERRUPTIBLE",
     "INSTANCE_ENCOUNTER_ENGAGE_UNIT",
     "GROUP_ROSTER_UPDATE",
+    "PLAYER_ROLES_ASSIGNED",
+    "PLAYER_SPECIALIZATION_CHANGED",
 }
 
 for i = 1, #EVENTS do
@@ -278,13 +331,32 @@ driverFrame:SetScript("OnEvent", function(_, event, arg1)
         if NS.Units and NS.Units.ResetCombatState then
             NS.Units:ResetCombatState()
         end
+        if NS.Nameplates and NS.Nameplates.HideAll then
+            NS.Nameplates:HideAll()
+        end
+        NS.RequestUpdate(true)
+        return
+    end
+
+    if event == "NAME_PLATE_UNIT_ADDED" then
+        if NS.Nameplates and NS.Nameplates.OnNamePlateAdded then
+            NS.Nameplates:OnNamePlateAdded(arg1)
+        end
+        NS.RequestUpdate(true)
+        return
+    end
+
+    if event == "NAME_PLATE_UNIT_REMOVED" then
+        if NS.Nameplates and NS.Nameplates.OnNamePlateRemoved then
+            NS.Nameplates:OnNamePlateRemoved(arg1)
+        end
         NS.RequestUpdate(true)
         return
     end
 
     if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_DISABLED"
-        or event == "PLAYER_TARGET_CHANGED" or event == "NAME_PLATE_UNIT_ADDED"
-        or event == "NAME_PLATE_UNIT_REMOVED" or event == "INSTANCE_ENCOUNTER_ENGAGE_UNIT"
+        or event == "PLAYER_TARGET_CHANGED" or event == "INSTANCE_ENCOUNTER_ENGAGE_UNIT"
+        or event == "PLAYER_ROLES_ASSIGNED" or event == "PLAYER_SPECIALIZATION_CHANGED"
     then
         NS.RequestUpdate(true)
         return

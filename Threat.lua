@@ -14,28 +14,95 @@ Threat.TIERS = {
         key = "LOW",
         label = "0-50%",
         texture = "Interface\\AddOns\\ThreatList\\Media\\threat_green_circle",
+        color = { 0.24, 0.90, 0.42 },
     },
     [2] = {
         key = "MEDIUM",
         label = "50-80%",
         texture = "Interface\\AddOns\\ThreatList\\Media\\threat_yellow_up",
+        color = { 1.00, 0.90, 0.22 },
     },
     [3] = {
         key = "HIGH",
         label = "80-99%",
         texture = "Interface\\AddOns\\ThreatList\\Media\\threat_orange_down",
+        color = { 1.00, 0.56, 0.12 },
     },
     [4] = {
         key = "TANKING",
         label = "100-125%",
         texture = "Interface\\AddOns\\ThreatList\\Media\\threat_red_square",
+        color = { 1.00, 0.22, 0.22 },
     },
     [5] = {
         key = "OVER_TANK",
         label = "125%+",
         texture = "Interface\\AddOns\\ThreatList\\Media\\threat_red_star",
+        color = { 1.00, 0.12, 0.24 },
     },
 }
+
+--- Resolve player role ("TANK" or "DPS") for role-aware nameplate glow mode.
+function Threat.ResolvePlayerRole()
+    if UnitGroupRolesAssigned then
+        local role = UnitGroupRolesAssigned("player")
+        if role == "TANK" then
+            return "TANK"
+        elseif role == "DAMAGER" or role == "HEALER" then
+            return "DPS"
+        end
+    end
+
+    if GetSpecialization and GetSpecializationRole then
+        local spec = GetSpecialization()
+        if spec then
+            local role = GetSpecializationRole(spec)
+            if role == "TANK" then
+                return "TANK"
+            end
+        end
+    end
+
+    return "DPS"
+end
+
+--- Determine whether a nameplate should glow (and pulse) for a given tier & glowMode.
+--- Modes:
+---   "off"  -> never glow
+---   "all"  -> glow on all 5 tiers
+---   "dps"  -> glow on Orange/Red tiers (3, 4, 5: 80%+)
+---   "tank" -> glow whenever threat is NOT Red Star (1, 2, 3, 4)
+---   "auto" -> "tank" if player role is TANK, otherwise "dps"
+--- Returns: shouldGlow (boolean), shouldPulse (boolean)
+function Threat.ShouldGlowForTier(tier, glowMode, roleOverride)
+    if glowMode == "off" or not tier then
+        return false, false
+    end
+
+    local effectiveMode = glowMode or "auto"
+    if effectiveMode == "auto" then
+        local role = roleOverride or Threat.ResolvePlayerRole()
+        effectiveMode = (role == "TANK") and "tank" or "dps"
+    end
+
+    if effectiveMode == "all" then
+        return true, (tier >= 4)
+    elseif effectiveMode == "tank" then
+        -- Tanks care when threat is NOT a Red Star (tier < 5)
+        -- Pulse urgently if tank doesn't have aggro (tier <= 3)
+        if tier < 5 then
+            return true, (tier <= 3)
+        end
+        return false, false
+    else
+        -- DPS cares when threat is getting high (Orange or Red: tier >= 3)
+        -- Pulse urgently once at 100%+ (tier >= 4)
+        if tier >= 3 then
+            return true, (tier >= 4)
+        end
+        return false, false
+    end
+end
 
 --- Classify a threat percentage into tiers 1..5.
 --- Thresholds from spec.txt:
