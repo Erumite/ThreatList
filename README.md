@@ -31,7 +31,7 @@ Copy the `ThreatList` folder into your WoW: Forever AddOns directory:
 
 | Command | Description |
 | --- | --- |
-| `/tl options` | Open the ThreatList settings panel (`ESC -> Options -> AddOns -> ThreatList`) |
+| `/tl options` | Open the standalone ThreatList settings window |
 | `/tl status` | Print current nameplate settings and live auto-detected role |
 | `/tl test` | Toggle preview mode showing all 5 threat icons, health bars, target highlight, and cast bars |
 | `/tl unlock` | Unlock the frame and drag the header to reposition |

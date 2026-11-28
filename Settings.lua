@@ -3,13 +3,42 @@ local _, NS = ...
 local SettingsUI = {}
 NS.SettingsUI = SettingsUI
 
-local panel
-local category
+-- Standalone, completely isolated options window.
+-- Intentionally does NOT register with Blizzard's Settings / InterfaceOptions /
+-- UIPanelWindows / UISpecialFrames globals so it can NEVER propagate UI taint
+-- to bags (UseContainerItem) or secure frames.
+local window
 local controls = {}
 
 -- ---------------------------------------------------------------------------
--- Widget Helpers (Zero-Taint Standard Blizzard Templates)
+-- Widget Helpers
 -- ---------------------------------------------------------------------------
+
+local function AddBorder(frame, r, g, b, a)
+    local t = frame:CreateTexture(nil, "BORDER")
+    t:SetColorTexture(r, g, b, a)
+    t:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    t:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+    t:SetHeight(1)
+
+    local bo = frame:CreateTexture(nil, "BORDER")
+    bo:SetColorTexture(r, g, b, a)
+    bo:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+    bo:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    bo:SetHeight(1)
+
+    local l = frame:CreateTexture(nil, "BORDER")
+    l:SetColorTexture(r, g, b, a)
+    l:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    l:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+    l:SetWidth(1)
+
+    local ri = frame:CreateTexture(nil, "BORDER")
+    ri:SetColorTexture(r, g, b, a)
+    ri:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+    ri:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    ri:SetWidth(1)
+end
 
 local function CreateSectionHeader(parent, text, anchorTo, yOffset)
     local fs = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
@@ -23,7 +52,7 @@ local function CreateCheckbox(parent, label, anchorTo, yOffset, onClick)
     cb:SetPoint("TOPLEFT", anchorTo, "BOTTOMLEFT", 0, yOffset)
     cb:SetSize(24, 24)
 
-    local text = cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    local text = cb:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
     text:SetText(label)
     cb.labelText = text
@@ -40,14 +69,14 @@ end
 local function CreateChoiceButtons(parent, choices, anchorTo, yOffset, onSelect)
     local holder = CreateFrame("Frame", nil, parent)
     holder:SetPoint("TOPLEFT", anchorTo, "BOTTOMLEFT", 0, yOffset)
-    holder:SetSize(460, 24)
+    holder:SetSize(410, 24)
     holder.buttons = {}
 
     local x = 0
     for i = 1, #choices do
         local choice = choices[i]
         local btn = CreateFrame("Button", nil, holder, "UIPanelButtonTemplate")
-        btn:SetSize(choice.width or 76, 22)
+        btn:SetSize(choice.width or 72, 22)
         btn:SetPoint("LEFT", holder, "LEFT", x, 0)
         btn:SetText(choice.label)
         btn.value = choice.value
@@ -56,7 +85,7 @@ local function CreateChoiceButtons(parent, choices, anchorTo, yOffset, onSelect)
             SettingsUI:Refresh()
         end)
         holder.buttons[i] = btn
-        x = x + (choice.width or 76) + 6
+        x = x + (choice.width or 72) + 6
     end
 
     return holder
@@ -93,7 +122,7 @@ end
 -- ---------------------------------------------------------------------------
 
 function SettingsUI:Refresh()
-    if not panel or not NS.db then
+    if not window or not NS.db then
         return
     end
 
@@ -143,36 +172,65 @@ function SettingsUI:Refresh()
 end
 
 -- ---------------------------------------------------------------------------
--- Panel Construction & Registration
+-- Standalone Options Window Construction
 -- ---------------------------------------------------------------------------
 
 function SettingsUI:Initialize()
-    if panel then
+    if window then
         return
     end
 
-    panel = CreateFrame("Frame", "ThreatListSettingsPanel", UIParent)
-    panel.name = "ThreatList"
+    window = CreateFrame("Frame", "ThreatListOptionsWindow", UIParent)
+    window:SetSize(450, 445)
+    window:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+    window:SetFrameStrata("DIALOG")
+    window:SetClampedToScreen(true)
+    window:SetMovable(true)
+    window:EnableMouse(true)
+    window:RegisterForDrag("LeftButton")
+    window:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    window:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    window:Hide() -- Always starts hidden so it never intercepts clicks in-game
 
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -16)
-    title:SetText("ThreatList  |cff888888v" .. (NS.version or "1.0.0") .. "|r")
+    local bg = window:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(window)
+    bg:SetColorTexture(0.06, 0.07, 0.10, 0.94)
+    AddBorder(window, 0.30, 0.34, 0.44, 0.95)
 
-    local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    subtitle:SetText("FFXIV-style Enemy List & Nameplate Threat Indicators")
+    local titleBar = window:CreateTexture(nil, "ARTWORK")
+    titleBar:SetPoint("TOPLEFT", window, "TOPLEFT", 1, -1)
+    titleBar:SetPoint("TOPRIGHT", window, "TOPRIGHT", -1, -1)
+    titleBar:SetHeight(30)
+    titleBar:SetColorTexture(0.10, 0.12, 0.18, 0.95)
+
+    local title = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("LEFT", titleBar, "LEFT", 12, 0)
+    title:SetText("ThreatList Settings  |cff888888v" .. (NS.version or "1.0.0") .. "|r")
+
+    local closeBtn = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+    closeBtn:SetSize(24, 22)
+    closeBtn:SetPoint("RIGHT", titleBar, "RIGHT", -6, 0)
+    closeBtn:SetText("X")
+    closeBtn:SetScript("OnClick", function()
+        window:Hide()
+    end)
+
+    local topAnchor = window:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    topAnchor:SetPoint("TOPLEFT", window, "TOPLEFT", 16, -40)
+    topAnchor:SetText("Drag title bar to move  •  Type /tl options to toggle")
+    topAnchor:SetTextColor(0.65, 0.70, 0.78, 1.0)
 
     -- Section 1: Enemy List HUD
-    local secHud = CreateSectionHeader(panel, "Enemy List HUD", subtitle, -16)
+    local secHud = CreateSectionHeader(window, "Enemy List HUD", topAnchor, -12)
 
-    controls.locked = CreateCheckbox(panel, "Lock frame position (mouse-transparent)", secHud, -8, function(checked)
+    controls.locked = CreateCheckbox(window, "Lock frame position (mouse-transparent)", secHud, -6, function(checked)
         NS.db.locked = checked
         if NS.UI and NS.UI.ApplySettings then
             NS.UI:ApplySettings()
         end
     end)
 
-    controls.ooc = CreateCheckbox(panel, "Show ENEMIES header out of combat", controls.locked, -4, function(checked)
+    controls.ooc = CreateCheckbox(window, "Show ENEMIES header out of combat", controls.locked, -2, function(checked)
         NS.db.showOutOfCombat = checked
         if NS.UI and NS.UI.ApplySettings then
             NS.UI:ApplySettings()
@@ -180,8 +238,8 @@ function SettingsUI:Initialize()
         NS.RequestUpdate(true)
     end)
 
-    local hudActions = CreateFrame("Frame", nil, panel)
-    hudActions:SetPoint("TOPLEFT", controls.ooc, "BOTTOMLEFT", 0, -8)
+    local hudActions = CreateFrame("Frame", nil, window)
+    hudActions:SetPoint("TOPLEFT", controls.ooc, "BOTTOMLEFT", 0, -6)
     hudActions:SetSize(320, 24)
 
     local testBtn = CreateFrame("Button", nil, hudActions, "UIPanelButtonTemplate")
@@ -208,13 +266,13 @@ function SettingsUI:Initialize()
     end)
 
     -- Section 2: Nameplate Threat Icons
-    local secIcon = CreateSectionHeader(panel, "Nameplate Threat Icons", hudActions, -18)
+    local secIcon = CreateSectionHeader(window, "Nameplate Threat Icons", hudActions, -14)
 
-    local iconPosLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    iconPosLabel:SetPoint("TOPLEFT", secIcon, "BOTTOMLEFT", 0, -8)
+    local iconPosLabel = window:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    iconPosLabel:SetPoint("TOPLEFT", secIcon, "BOTTOMLEFT", 0, -6)
     iconPosLabel:SetText("Icon Position Relative to Health Bar:")
 
-    controls.iconPos = CreateChoiceButtons(panel, {
+    controls.iconPos = CreateChoiceButtons(window, {
         { value = "left",   label = "Left",   width = 68 },
         { value = "right",  label = "Right",  width = 68 },
         { value = "top",    label = "Above",  width = 68 },
@@ -227,8 +285,8 @@ function SettingsUI:Initialize()
         end
     end)
 
-    local sizeRow = CreateFrame("Frame", nil, panel)
-    sizeRow:SetPoint("TOPLEFT", controls.iconPos, "BOTTOMLEFT", 0, -8)
+    local sizeRow = CreateFrame("Frame", nil, window)
+    sizeRow:SetPoint("TOPLEFT", controls.iconPos, "BOTTOMLEFT", 0, -6)
     sizeRow:SetSize(260, 22)
 
     local minusBtn = CreateFrame("Button", nil, sizeRow, "UIPanelButtonTemplate")
@@ -257,14 +315,14 @@ function SettingsUI:Initialize()
         SettingsUI:Refresh()
     end)
 
-    controls.iconSizeText = sizeRow:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    controls.iconSizeText = sizeRow:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     controls.iconSizeText:SetPoint("LEFT", plusBtn, "RIGHT", 10, 0)
 
     controls.iconPartyOnly = CreateCheckbox(
-        panel,
+        window,
         "Only show nameplate threat icons while in a party or raid",
         sizeRow,
-        -6,
+        -4,
         function(checked)
             NS.db.npIconPartyOnly = checked
             if NS.Nameplates and NS.Nameplates.UpdateAll then
@@ -274,9 +332,9 @@ function SettingsUI:Initialize()
     )
 
     -- Section 3: Nameplate Threat Glow
-    local secGlow = CreateSectionHeader(panel, "Nameplate Threat Glow", controls.iconPartyOnly, -18)
+    local secGlow = CreateSectionHeader(window, "Nameplate Threat Glow", controls.iconPartyOnly, -14)
 
-    controls.glowEnabled = CreateCheckbox(panel, "Enable threat glow around enemy nameplates", secGlow, -8, function(checked)
+    controls.glowEnabled = CreateCheckbox(window, "Enable threat glow around enemy nameplates", secGlow, -6, function(checked)
         NS.db.npGlowEnabled = checked
         if NS.Nameplates and NS.Nameplates.UpdateAll then
             NS.Nameplates:UpdateAll()
@@ -284,10 +342,10 @@ function SettingsUI:Initialize()
     end)
 
     controls.glowAuto = CreateCheckbox(
-        panel,
-        "Auto-detect Tank / DPS glow from class & form/stance (e.g. Bear vs Cat, Defensive Stance)",
+        window,
+        "Auto-detect Tank / DPS glow from class & form/stance",
         controls.glowEnabled,
-        -4,
+        -2,
         function(checked)
             NS.db.npGlowAuto = checked
             if NS.Nameplates and NS.Nameplates.UpdateAll then
@@ -296,17 +354,17 @@ function SettingsUI:Initialize()
         end
     )
 
-    controls.detectedRoleText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    controls.detectedRoleText = window:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     controls.detectedRoleText:SetPoint("TOPLEFT", controls.glowAuto, "BOTTOMLEFT", 28, -2)
 
-    local manualLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    manualLabel:SetPoint("TOPLEFT", controls.detectedRoleText, "BOTTOMLEFT", -28, -10)
+    local manualLabel = window:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    manualLabel:SetPoint("TOPLEFT", controls.detectedRoleText, "BOTTOMLEFT", -28, -8)
     manualLabel:SetText("Manual Glow Mode (used when Auto-detect is unchecked):")
 
-    controls.glowManual = CreateChoiceButtons(panel, {
-        { value = "dps",  label = "DPS (80%+)",         width = 110 },
+    controls.glowManual = CreateChoiceButtons(window, {
+        { value = "dps",  label = "DPS (80%+)",          width = 110 },
         { value = "tank", label = "Tank (Not Red Star)", width = 140 },
-        { value = "all",  label = "All Tiers",          width = 96 },
+        { value = "all",  label = "All Tiers",           width = 96 },
     }, manualLabel, -4, function(val)
         NS.db.npGlowAuto = false
         NS.db.npGlowEnabled = true
@@ -317,10 +375,10 @@ function SettingsUI:Initialize()
     end)
 
     controls.glowPartyOnly = CreateCheckbox(
-        panel,
+        window,
         "Only show nameplate glow while in a party or raid",
         controls.glowManual,
-        -8,
+        -6,
         function(checked)
             NS.db.npGlowPartyOnly = checked
             if NS.Nameplates and NS.Nameplates.UpdateAll then
@@ -329,30 +387,21 @@ function SettingsUI:Initialize()
         end
     )
 
-    panel:SetScript("OnShow", function()
+    window:SetScript("OnShow", function()
         SettingsUI:Refresh()
     end)
-
-    -- Register with modern WoW 10.0+/12.0+/Forever Settings API (with legacy fallback)
-    if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
-        local ok, cat = pcall(Settings.RegisterCanvasLayoutCategory, panel, "ThreatList")
-        if ok and cat then
-            category = cat
-            pcall(Settings.RegisterAddOnCategory, category)
-        end
-    elseif InterfaceOptions_AddCategory then
-        pcall(InterfaceOptions_AddCategory, panel)
-    end
 
     SettingsUI:Refresh()
 end
 
 function SettingsUI:Open()
-    if Settings and Settings.OpenToCategory and category and category.GetID then
-        Settings.OpenToCategory(category:GetID())
-    elseif InterfaceOptionsFrame_OpenToCategory and panel then
-        InterfaceOptionsFrame_OpenToCategory(panel)
+    if not window then
+        SettingsUI:Initialize()
+    end
+    if window:IsShown() then
+        window:Hide()
     else
-        NS.Print("Open ESC -> Options -> AddOns -> ThreatList to configure settings.")
+        SettingsUI:Refresh()
+        window:Show()
     end
 end

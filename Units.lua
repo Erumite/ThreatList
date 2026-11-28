@@ -140,9 +140,23 @@ end
 
 Units.IsValidCombatEnemy = IsValidCombatEnemy
 
-local function GetStableOrderKey(unit, safeGUID)
+local function GetUnitPlate(unit)
+    if not C_NamePlate or not C_NamePlate.GetNamePlateForUnit then
+        return nil
+    end
+    local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit, false)
+    if ok and plate then
+        return plate
+    end
+    return nil
+end
+
+local function GetStableOrderKey(unit, safeGUID, plate)
     if safeGUID then
         return safeGUID
+    end
+    if plate then
+        return plate
     end
     return unit
 end
@@ -157,73 +171,89 @@ local function RecordSeenOrder(key)
     return idx
 end
 
-local function IsDuplicateUnit(unit, safeGUID, seenGUIDs, collected)
-    if safeGUID then
-        if seenGUIDs[safeGUID] then
-            return true
-        end
-        seenGUIDs[safeGUID] = true
-        return false
+--- Deduplicate candidate units safely even when UnitGUID and UnitIsUnit return
+--- WoW 12.0+ Secret Values.
+---   1. Plate frame identity (C_NamePlate.GetNamePlateForUnit) is a plain Lua
+---      frame reference and NEVER secret, so boss/nameplate/target aliases for
+---      the same visible mob always share the exact same plate object.
+---   2. Non-secret UnitGUID deduplicates off-screen units cleanly.
+---   3. Non-secret UnitIsUnit deduplicates remaining cases.
+---   4. Unverifiable alias tokens (like "target" when GUID & UnitIsUnit are
+---      secret and no plate matches) are skipped unless the list is empty.
+local function CheckDuplicateOrUnverifiable(unit, isAlias, safeGUID, plate, seenGUIDs, seenPlates, collected)
+    if plate and seenPlates[plate] then
+        return true
     end
 
-    -- Secret GUID fallback: only compare with UnitIsUnit when the return value is accessible
+    if safeGUID and seenGUIDs[safeGUID] then
+        return true
+    end
+
+    -- Compare against already-collected entries when UnitIsUnit is accessible
+    local hadSecretCompare = false
     if UnitIsUnit then
         for i = 1, #collected do
             local same = NS.SafeBool(UnitIsUnit(unit, collected[i].unit))
             if same == true then
                 return true
+            elseif same == nil then
+                hadSecretCompare = true
             end
         end
+    end
+
+    -- If this is an alias token (e.g. "target") and we could NOT prove it is distinct
+    -- from already-collected enemies because GUID & UnitIsUnit are secret, skip it
+    -- unless we have no enemies collected yet.
+    if isAlias and (not safeGUID) and (not plate) and hadSecretCompare and #collected > 0 then
+        return true
+    end
+
+    if plate then
+        seenPlates[plate] = true
+    end
+    if safeGUID then
+        seenGUIDs[safeGUID] = true
     end
     return false
 end
 
 --- Discover, filter, deduplicate, and sort all enemies currently in combat.
---- Returns an array of enemy entry tables up to NS.db.maxRows.
+--- Only uses naturally-unique unit token sets (boss1..5, visible nameplates)
+--- plus player's own target as fallback — never duplicates mobs per party member.
 function Units:CollectEnemies()
     local candidates = {}
 
-    -- 1. Boss encounter frames (highest priority)
+    -- 1. Boss encounter frames (mutually unique; highest priority)
     for i = 1, 5 do
-        candidates[#candidates + 1] = { unit = "boss" .. i, isBoss = true }
+        candidates[#candidates + 1] = { unit = "boss" .. i, isBoss = true, isAlias = false }
     end
 
-    -- 2. Visible nameplates
+    -- 2. Visible enemy nameplates (mutually unique 1-to-1 per creature)
     if C_NamePlate and C_NamePlate.GetNamePlates then
-        local plates = C_NamePlate.GetNamePlates()
-        if plates then
+        local ok, plates = pcall(C_NamePlate.GetNamePlates, false)
+        if ok and plates then
             for i = 1, #plates do
                 local plate = plates[i]
-                local unit = plate and (plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit))
-                if unit then
-                    candidates[#candidates + 1] = { unit = unit, isBoss = false }
+                if plate and not (plate.IsForbidden and plate:IsForbidden()) then
+                    local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
+                    if unit then
+                        candidates[#candidates + 1] = { unit = unit, isBoss = false, isAlias = false, plate = plate }
+                    end
                 end
             end
         end
     else
         for i = 1, 40 do
-            candidates[#candidates + 1] = { unit = "nameplate" .. i, isBoss = false }
+            candidates[#candidates + 1] = { unit = "nameplate" .. i, isBoss = false, isAlias = false }
         end
     end
 
-    -- 3. Player target & focus (catches mobs whose nameplate is off-screen)
-    candidates[#candidates + 1] = { unit = "target", isBoss = false }
-    candidates[#candidates + 1] = { unit = "focus", isBoss = false }
-
-    -- 4. Group targets (catches engaged mobs off-screen)
-    if IsInRaid and IsInRaid() then
-        local count = (GetNumGroupMembers and GetNumGroupMembers()) or 0
-        for i = 1, count do
-            candidates[#candidates + 1] = { unit = "raid" .. i .. "target", isBoss = false }
-        end
-    elseif IsInGroup and IsInGroup() then
-        local count = (GetNumSubgroupMembers and GetNumSubgroupMembers()) or 4
-        for i = 1, count do
-            candidates[#candidates + 1] = { unit = "party" .. i .. "target", isBoss = false }
-        end
-    end
+    -- 3. Player's own target (alias fallback if target's nameplate is off-screen or disabled)
+    candidates[#candidates + 1] = { unit = "target", isBoss = false, isAlias = true }
 
     local seenGUIDs = {}
+    local seenPlates = {}
     local enemies = {}
 
     for i = 1, #candidates do
@@ -232,9 +262,10 @@ function Units:CollectEnemies()
         if IsValidCombatEnemy(unit, cand.isBoss) then
             local rawGUID = UnitGUID and UnitGUID(unit) or nil
             local safeGUID = (NS.CanAccess(rawGUID) and type(rawGUID) == "string") and rawGUID or nil
+            local plate = cand.plate or GetUnitPlate(unit)
 
-            if not IsDuplicateUnit(unit, safeGUID, seenGUIDs, enemies) then
-                local key = GetStableOrderKey(unit, safeGUID)
+            if not CheckDuplicateOrUnverifiable(unit, cand.isAlias, safeGUID, plate, seenGUIDs, seenPlates, enemies) then
+                local key = GetStableOrderKey(unit, safeGUID, plate)
                 local order = RecordSeenOrder(key)
                 local tier, isTanking, threatPct = NS.Threat.EvaluateUnit(unit)
 
