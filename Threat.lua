@@ -42,14 +42,122 @@ Threat.TIERS = {
     },
 }
 
---- Resolve player role ("TANK" or "DPS") for role-aware nameplate glow mode.
+-- Tanking buff spell IDs for classes that toggle tanking via a player aura
+local CLASS_TANK_AURAS = {
+    PALADIN     = { { id = 25780,  name = "Righteous Fury" } },
+    WARLOCK     = { { id = 403789, name = "Metamorphosis" } },
+    SHAMAN      = { { id = 408531, name = "Way of Earth" } },
+    ROGUE       = { { id = 400014, name = "Just a Flesh Wound" } },
+    DEATHKNIGHT = { { id = 48263,  name = "Blood Presence" } },
+}
+
+local function PlayerHasAura(spellID, fallbackName)
+    if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
+        local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, spellID)
+        if ok and aura ~= nil then
+            return true
+        end
+    end
+
+    if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+        for i = 1, 40 do
+            local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+            if not ok or aura == nil then
+                break
+            end
+            if NS.CanAccess(aura) and type(aura) == "table" then
+                local aID = NS.SafeNumber(aura.spellId)
+                if aID == spellID then
+                    return true
+                end
+                if fallbackName and NS.CanAccess(aura.name) and aura.name == fallbackName then
+                    return true
+                end
+            end
+        end
+    elseif UnitBuff then
+        for i = 1, 40 do
+            local ok, name, _, _, _, _, _, _, _, _, aID = pcall(UnitBuff, "player", i)
+            if not ok or (NS.CanAccess(name) and name == nil) then
+                break
+            end
+            if NS.SafeNumber(aID) == spellID then
+                return true
+            end
+            if fallbackName and NS.CanAccess(name) and name == fallbackName then
+                return true
+            end
+        end
+    end
+
+    return false
+end
+
+local function GetActiveShapeshiftSpellID()
+    if GetShapeshiftForm and GetShapeshiftFormInfo then
+        local idx = GetShapeshiftForm()
+        if idx and idx > 0 then
+            local _, _, _, spellID = GetShapeshiftFormInfo(idx)
+            return NS.SafeNumber(spellID)
+        end
+    end
+    return nil
+end
+
+--- Detect whether the player is currently acting as TANK or DPS based on:
+---   1. Class + active form / stance (e.g., Druid Bear vs Cat, Warrior Defensive vs Battle/Berserker)
+---   2. Class + active tank aura (e.g., Paladin Righteous Fury, Warlock Meta, Shaman Way of Earth)
+---   3. Fallback to assigned group role or specialization role
+--- Returns: role ("TANK" or "DPS"), reason (human-readable string)
 function Threat.ResolvePlayerRole()
+    local classToken = UnitClass and select(2, UnitClass("player")) or nil
+    local formID = GetShapeshiftFormID and NS.SafeNumber(GetShapeshiftFormID()) or nil
+    local formSpellID = GetActiveShapeshiftSpellID()
+
+    -- 1. Druid: Bear / Dire Bear -> TANK; Cat / Moonkin / Caster / Travel -> DPS
+    if classToken == "DRUID" then
+        if formID == 5 or formID == 8 or formSpellID == 5487 or formSpellID == 9634 then
+            return "TANK", "Bear Form"
+        elseif formID == 1 or formSpellID == 768 then
+            return "DPS", "Cat Form"
+        elseif formID == 31 then
+            return "DPS", "Moonkin Form"
+        else
+            return "DPS", "Druid Caster"
+        end
+    end
+
+    -- 2. Warrior: Defensive Stance -> TANK; Battle / Berserker / other -> DPS
+    if classToken == "WARRIOR" then
+        if formID == 18 or formSpellID == 71 then
+            return "TANK", "Defensive Stance"
+        elseif formID == 17 or formSpellID == 2457 then
+            return "DPS", "Battle Stance"
+        elseif formID == 19 or formSpellID == 2458 then
+            return "DPS", "Berserker Stance"
+        else
+            return "DPS", "Warrior"
+        end
+    end
+
+    -- 3. Aura-based tanking classes (Paladin Righteous Fury, Warlock Meta, Shaman, Rogue, DK)
+    local tankAuras = classToken and CLASS_TANK_AURAS[classToken]
+    if tankAuras then
+        for i = 1, #tankAuras do
+            local entry = tankAuras[i]
+            if PlayerHasAura(entry.id, entry.name) then
+                return "TANK", entry.name
+            end
+        end
+    end
+
+    -- 4. Fallback: Group role assignment or Specialization role (e.g. Monk, Demon Hunter)
     if UnitGroupRolesAssigned then
         local role = UnitGroupRolesAssigned("player")
         if role == "TANK" then
-            return "TANK"
+            return "TANK", "Group Role"
         elseif role == "DAMAGER" or role == "HEALER" then
-            return "DPS"
+            return "DPS", "Group Role"
         end
     end
 
@@ -58,29 +166,25 @@ function Threat.ResolvePlayerRole()
         if spec then
             local role = GetSpecializationRole(spec)
             if role == "TANK" then
-                return "TANK"
+                return "TANK", "Specialization"
             end
         end
     end
 
-    return "DPS"
+    return "DPS", classToken or "Default"
 end
 
---- Determine whether a nameplate should glow (and pulse) for a given tier & glowMode.
---- Modes:
----   "off"  -> never glow
----   "all"  -> glow on all 5 tiers
----   "dps"  -> glow on Orange/Red tiers (3, 4, 5: 80%+)
----   "tank" -> glow whenever threat is NOT Red Star (1, 2, 3, 4)
----   "auto" -> "tank" if player role is TANK, otherwise "dps"
+--- Determine whether a nameplate should glow (and pulse) for a given tier.
+--- Supports both legacy string mode ("auto", "dps", "tank", "all", "off")
+--- and explicit autoDetect + manualMode parameters.
 --- Returns: shouldGlow (boolean), shouldPulse (boolean)
-function Threat.ShouldGlowForTier(tier, glowMode, roleOverride)
-    if glowMode == "off" or not tier then
+function Threat.ShouldGlowForTier(tier, glowMode, roleOverride, glowEnabled, glowAuto)
+    if glowEnabled == false or glowMode == "off" or not tier then
         return false, false
     end
 
-    local effectiveMode = glowMode or "auto"
-    if effectiveMode == "auto" then
+    local effectiveMode = glowMode or "dps"
+    if glowAuto == true or (glowAuto == nil and effectiveMode == "auto") then
         local role = roleOverride or Threat.ResolvePlayerRole()
         effectiveMode = (role == "TANK") and "tank" or "dps"
     end

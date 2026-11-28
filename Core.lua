@@ -14,9 +14,13 @@ NS.DEFAULTS = {
     relativePoint = "LEFT",
     x = 40,
     y = 80,
-    npIconPos = "left",   -- "left", "right", "top", "bottom", "off"
-    npIconSize = 18,      -- 10..36
-    npGlowMode = "auto",  -- "auto", "dps", "tank", "all", "off"
+    npIconPos = "left",      -- "left", "right", "top", "bottom", "off"
+    npIconSize = 18,         -- 10..36
+    npIconPartyOnly = false, -- only show nameplate icons in party/raid
+    npGlowEnabled = true,    -- master toggle for nameplate threat glow
+    npGlowAuto = true,       -- auto-detect tank/dps glow from class & form/stance
+    npGlowMode = "dps",      -- manual mode when npGlowAuto is false: "dps", "tank", "all"
+    npGlowPartyOnly = false, -- only show nameplate glow in party/raid
 }
 
 NS.testMode = false
@@ -83,6 +87,15 @@ end
 
 function NS.InitDB()
     ThreatListDB = CopyDefaults(ThreatListDB, NS.DEFAULTS)
+    -- Migrate earlier npGlowMode = "auto" / "off" values cleanly into the new booleans
+    if ThreatListDB.npGlowMode == "auto" then
+        ThreatListDB.npGlowAuto = true
+        ThreatListDB.npGlowEnabled = true
+        ThreatListDB.npGlowMode = "dps"
+    elseif ThreatListDB.npGlowMode == "off" then
+        ThreatListDB.npGlowEnabled = false
+        ThreatListDB.npGlowMode = "dps"
+    end
     NS.db = ThreatListDB
 end
 
@@ -91,6 +104,9 @@ function NS.ResetDB()
     NS.db = ThreatListDB
     if NS.UI and NS.UI.ApplySettings then
         NS.UI:ApplySettings()
+    end
+    if NS.SettingsUI and NS.SettingsUI.Refresh then
+        NS.SettingsUI:Refresh()
     end
     NS.RequestUpdate(true)
     NS.Print("Settings reset to defaults.")
@@ -221,6 +237,16 @@ local function HandleSlashCommand(input)
         NS.UI:ApplySettings()
         NS.RequestUpdate(true)
         NS.Print("Show header out of combat: " .. (NS.db.showOutOfCombat and "ON" or "OFF"))
+    elseif cmd == "options" or cmd == "config" or cmd == "settings" then
+        if NS.SettingsUI and NS.SettingsUI.Open then
+            NS.SettingsUI:Open()
+        end
+    elseif cmd == "status" then
+        local role, reason = NS.Threat.ResolvePlayerRole()
+        local glowState = (not NS.db.npGlowEnabled) and "OFF"
+            or (NS.db.npGlowAuto and ("AUTO -> " .. role .. " (" .. tostring(reason) .. ")") or ("MANUAL -> " .. tostring(NS.db.npGlowMode):upper()))
+        NS.Print("Nameplate Icon: " .. tostring(NS.db.npIconPos) .. " (" .. tostring(NS.db.npIconSize) .. "px, partyOnly=" .. tostring(NS.db.npIconPartyOnly) .. ")")
+        NS.Print("Nameplate Glow: " .. glowState .. " (partyOnly=" .. tostring(NS.db.npGlowPartyOnly) .. ")")
     elseif cmd == "npicon" then
         local pos = (arg or ""):lower()
         if pos == "left" or pos == "right" or pos == "top" or pos == "bottom" or pos == "off" then
@@ -228,6 +254,7 @@ local function HandleSlashCommand(input)
             if NS.Nameplates and NS.Nameplates.UpdateAll then
                 NS.Nameplates:UpdateAll()
             end
+            if NS.SettingsUI and NS.SettingsUI.Refresh then NS.SettingsUI:Refresh() end
             NS.Print("Nameplate threat icon set to: " .. pos)
         else
             NS.Print("Usage: /tl npicon <left|right|top|bottom|off> (current: " .. tostring(NS.db.npIconPos) .. ")")
@@ -239,27 +266,71 @@ local function HandleSlashCommand(input)
             if NS.Nameplates and NS.Nameplates.UpdateAll then
                 NS.Nameplates:UpdateAll()
             end
+            if NS.SettingsUI and NS.SettingsUI.Refresh then NS.SettingsUI:Refresh() end
             NS.Print(string.format("Nameplate icon size set to %dpx.", num))
         else
             NS.Print("Usage: /tl npiconsize <10 - 36> (current: " .. tostring(NS.db.npIconSize) .. ")")
         end
+    elseif cmd == "npiconparty" then
+        NS.db.npIconPartyOnly = not NS.db.npIconPartyOnly
+        if NS.Nameplates and NS.Nameplates.UpdateAll then NS.Nameplates:UpdateAll() end
+        if NS.SettingsUI and NS.SettingsUI.Refresh then NS.SettingsUI:Refresh() end
+        NS.Print("Nameplate icons party/raid only: " .. (NS.db.npIconPartyOnly and "ON" or "OFF"))
+    elseif cmd == "npglowparty" then
+        NS.db.npGlowPartyOnly = not NS.db.npGlowPartyOnly
+        if NS.Nameplates and NS.Nameplates.UpdateAll then NS.Nameplates:UpdateAll() end
+        if NS.SettingsUI and NS.SettingsUI.Refresh then NS.SettingsUI:Refresh() end
+        NS.Print("Nameplate glow party/raid only: " .. (NS.db.npGlowPartyOnly and "ON" or "OFF"))
+    elseif cmd == "npparty" then
+        local nextVal = not (NS.db.npIconPartyOnly and NS.db.npGlowPartyOnly)
+        NS.db.npIconPartyOnly = nextVal
+        NS.db.npGlowPartyOnly = nextVal
+        if NS.Nameplates and NS.Nameplates.UpdateAll then NS.Nameplates:UpdateAll() end
+        if NS.SettingsUI and NS.SettingsUI.Refresh then NS.SettingsUI:Refresh() end
+        NS.Print("Nameplate icons & glow party/raid only: " .. (nextVal and "ON" or "OFF"))
+    elseif cmd == "npauto" then
+        NS.db.npGlowAuto = not NS.db.npGlowAuto
+        if NS.Nameplates and NS.Nameplates.UpdateAll then NS.Nameplates:UpdateAll() end
+        if NS.SettingsUI and NS.SettingsUI.Refresh then NS.SettingsUI:Refresh() end
+        if NS.db.npGlowAuto then
+            local role, reason = NS.Threat.ResolvePlayerRole()
+            NS.Print("Auto-detect glow role: ON (current: " .. role .. " via " .. tostring(reason) .. ")")
+        else
+            NS.Print("Auto-detect glow role: OFF (manual mode: " .. tostring(NS.db.npGlowMode) .. ")")
+        end
     elseif cmd == "npglow" then
         local mode = (arg or ""):lower()
-        if mode == "auto" or mode == "dps" or mode == "tank" or mode == "all" or mode == "off" then
+        if mode == "auto" then
+            NS.db.npGlowEnabled = true
+            NS.db.npGlowAuto = true
+            if NS.Nameplates and NS.Nameplates.UpdateAll then NS.Nameplates:UpdateAll() end
+            if NS.SettingsUI and NS.SettingsUI.Refresh then NS.SettingsUI:Refresh() end
+            local role, reason = NS.Threat.ResolvePlayerRole()
+            NS.Print("Nameplate glow set to: auto (" .. role .. " via " .. tostring(reason) .. ")")
+        elseif mode == "dps" or mode == "tank" or mode == "all" then
+            NS.db.npGlowEnabled = true
+            NS.db.npGlowAuto = false
             NS.db.npGlowMode = mode
-            if NS.Nameplates and NS.Nameplates.UpdateAll then
-                NS.Nameplates:UpdateAll()
-            end
-            local extra = ""
-            if mode == "auto" and NS.Threat and NS.Threat.ResolvePlayerRole then
-                extra = " (detected role: " .. NS.Threat.ResolvePlayerRole() .. ")"
-            end
-            NS.Print("Nameplate glow mode set to: " .. mode .. extra)
+            if NS.Nameplates and NS.Nameplates.UpdateAll then NS.Nameplates:UpdateAll() end
+            if NS.SettingsUI and NS.SettingsUI.Refresh then NS.SettingsUI:Refresh() end
+            NS.Print("Nameplate glow set to manual mode: " .. mode)
+        elseif mode == "off" then
+            NS.db.npGlowEnabled = false
+            if NS.Nameplates and NS.Nameplates.UpdateAll then NS.Nameplates:UpdateAll() end
+            if NS.SettingsUI and NS.SettingsUI.Refresh then NS.SettingsUI:Refresh() end
+            NS.Print("Nameplate glow disabled.")
+        elseif mode == "on" then
+            NS.db.npGlowEnabled = true
+            if NS.Nameplates and NS.Nameplates.UpdateAll then NS.Nameplates:UpdateAll() end
+            if NS.SettingsUI and NS.SettingsUI.Refresh then NS.SettingsUI:Refresh() end
+            NS.Print("Nameplate glow enabled.")
         else
-            NS.Print("Usage: /tl npglow <auto|dps|tank|all|off> (current: " .. tostring(NS.db.npGlowMode) .. ")")
+            NS.Print("Usage: /tl npglow <auto|dps|tank|all|on|off>")
         end
     else
         NS.Print("Commands:")
+        NS.Print("  /tl options                    - Open the ThreatList settings panel")
+        NS.Print("  /tl status                     - Show current nameplate & detected role status")
         NS.Print("  /tl unlock | lock              - Unlock or lock frame dragging")
         NS.Print("  /tl test                       - Toggle sample preview (all 5 icons & cast bars)")
         NS.Print("  /tl scale <0.5-2.0>            - Adjust HUD scale")
@@ -267,7 +338,9 @@ local function HandleSlashCommand(input)
         NS.Print("  /tl ooc                        - Toggle showing frame header out of combat")
         NS.Print("  /tl npicon <left|right|top|bottom|off> - Nameplate threat icon position")
         NS.Print("  /tl npiconsize <10-36>         - Nameplate threat icon size")
-        NS.Print("  /tl npglow <auto|dps|tank|all|off>     - Nameplate glow mode (DPS: 80%+, Tank: non-star)")
+        NS.Print("  /tl npiconparty | npglowparty | npparty - Party/raid-only nameplate toggles")
+        NS.Print("  /tl npauto                     - Toggle class/form auto-detect for glow mode")
+        NS.Print("  /tl npglow <auto|dps|tank|all|on|off>  - Configure nameplate glow mode")
         NS.Print("  /tl reset                      - Reset position and settings")
     end
 end
@@ -307,6 +380,8 @@ local EVENTS = {
     "GROUP_ROSTER_UPDATE",
     "PLAYER_ROLES_ASSIGNED",
     "PLAYER_SPECIALIZATION_CHANGED",
+    "UPDATE_SHAPESHIFT_FORM",
+    "UNIT_AURA",
 }
 
 for i = 1, #EVENTS do
@@ -322,8 +397,34 @@ driverFrame:SetScript("OnEvent", function(_, event, arg1)
         if NS.UI and NS.UI.Initialize then
             NS.UI:Initialize()
         end
-        NS.Print("Loaded (v" .. NS.version .. "). Use /tl test to preview or /tl unlock to move.")
+        if NS.SettingsUI and NS.SettingsUI.Initialize then
+            NS.SettingsUI:Initialize()
+        end
+        NS.Print("Loaded (v" .. NS.version .. "). Use /tl options, /tl test, or /tl unlock.")
         NS.RequestUpdate(true)
+        return
+    end
+
+    if event == "UNIT_AURA" then
+        -- Only refresh on player aura changes (e.g. Righteous Fury, Metamorphosis, Way of Earth)
+        if arg1 == "player" then
+            if NS.Nameplates and NS.Nameplates.UpdateAll then
+                NS.Nameplates:UpdateAll()
+            end
+            if NS.SettingsUI and NS.SettingsUI.Refresh then
+                NS.SettingsUI:Refresh()
+            end
+        end
+        return
+    end
+
+    if event == "UPDATE_SHAPESHIFT_FORM" then
+        if NS.Nameplates and NS.Nameplates.UpdateAll then
+            NS.Nameplates:UpdateAll()
+        end
+        if NS.SettingsUI and NS.SettingsUI.Refresh then
+            NS.SettingsUI:Refresh()
+        end
         return
     end
 

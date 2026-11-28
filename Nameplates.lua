@@ -9,7 +9,7 @@ local plateOverlays = {}
 local pulsingOverlays = {}
 local pulseClock = 0
 
-local ICON_GAP = 4
+local ICON_GAP = 6
 
 -- ---------------------------------------------------------------------------
 -- Anchor Resolution (Blizzard Default Nameplates + Safe Fallback)
@@ -50,6 +50,16 @@ local function ResolveTopAnchor(plate, barAnchor)
         end
     end
     return barAnchor
+end
+
+local function IsPlayerInGroup()
+    if IsInRaid and IsInRaid() then
+        return true
+    end
+    if IsInGroup and IsInGroup() then
+        return true
+    end
+    return false
 end
 
 -- ---------------------------------------------------------------------------
@@ -114,13 +124,17 @@ local function PositionOverlayElements(overlay, plate)
     local barAnchor = ResolveBarAnchor(plate)
     local iconPos = (NS.db and NS.db.npIconPos) or NS.DEFAULTS.npIconPos
     local iconSize = (NS.db and NS.db.npIconSize) or NS.DEFAULTS.npIconSize
+    local baseLevel = (barAnchor.GetFrameLevel and barAnchor:GetFrameLevel()) or (plate:GetFrameLevel() + 1)
 
-    -- Anchor glow container tightly around the health bar
+    -- Keep glow strictly BEHIND the health bar and Blizzard's nameplate name text
+    -- so it never washes out or overlaps enemy names.
+    overlay.glow:SetFrameLevel(math.max(0, baseLevel - 1))
     overlay.glow:ClearAllPoints()
     overlay.glow:SetPoint("TOPLEFT", barAnchor, "TOPLEFT", 0, 0)
     overlay.glow:SetPoint("BOTTOMRIGHT", barAnchor, "BOTTOMRIGHT", 0, 0)
 
-    -- Anchor threat icon around the health bar (or above name text for "top")
+    -- Keep icon strictly ABOVE the health bar and glow with clean spacing.
+    overlay.iconFrame:SetFrameLevel(baseLevel + 4)
     overlay.icon:SetSize(iconSize, iconSize)
     overlay.icon:ClearAllPoints()
     if iconPos == "right" then
@@ -146,19 +160,24 @@ local function GetOrCreateOverlay(plate)
     overlay:SetAllPoints(plate)
     overlay:EnableMouse(false)
 
-    -- Threat icon texture
-    local icon = overlay:CreateTexture(nil, "OVERLAY")
+    -- Dedicated foreground frame for the threat icon so it renders above bars & glow
+    local iconFrame = CreateFrame("Frame", nil, overlay)
+    iconFrame:SetAllPoints(overlay)
+    iconFrame:EnableMouse(false)
+    overlay.iconFrame = iconFrame
+
+    local icon = iconFrame:CreateTexture(nil, "OVERLAY")
     icon:SetSize(NS.DEFAULTS.npIconSize, NS.DEFAULTS.npIconSize)
     icon:Hide()
     overlay.icon = icon
 
-    -- Layered glow container anchored to health bar
+    -- Layered glow container anchored behind the health bar (compact 4.5px total halo)
     local glow = CreateFrame("Frame", nil, overlay)
     glow:EnableMouse(false)
     glow.rings = {
         CreateGlowRing(glow, 1.5, 1.5, 0.95, "BLEND"), -- 0..1.5px crisp inner rim
-        CreateGlowRing(glow, 3.5, 2.0, 0.45, "ADD"),   -- 1.5..3.5px mid luminous halo
-        CreateGlowRing(glow, 6.5, 3.0, 0.20, "ADD"),   -- 3.5..6.5px soft outer bloom
+        CreateGlowRing(glow, 3.0, 1.5, 0.45, "ADD"),   -- 1.5..3.0px mid luminous halo
+        CreateGlowRing(glow, 4.5, 1.5, 0.20, "ADD"),   -- 3.0..4.5px soft outer bloom
     }
     glow:Hide()
     overlay.glow = glow
@@ -193,11 +212,18 @@ function Nameplates:UpdateUnit(unit)
         return
     end
 
-    local iconPos = (NS.db and NS.db.npIconPos) or NS.DEFAULTS.npIconPos
-    local glowMode = (NS.db and NS.db.npGlowMode) or NS.DEFAULTS.npGlowMode
+    local db = NS.db or NS.DEFAULTS
+    local iconPos = db.npIconPos or NS.DEFAULTS.npIconPos
+    local glowEnabled = (db.npGlowEnabled ~= false) and (db.npGlowMode ~= "off")
+    local glowAuto = (db.npGlowAuto ~= false)
+    local glowMode = db.npGlowMode or NS.DEFAULTS.npGlowMode
 
-    -- If both nameplate indicators are disabled, ensure overlay stays hidden
-    if iconPos == "off" and glowMode == "off" then
+    local inGroup = IsPlayerInGroup()
+    local allowIcon = (iconPos ~= "off") and ((not db.npIconPartyOnly) or inGroup)
+    local allowGlow = glowEnabled and ((not db.npGlowPartyOnly) or inGroup)
+
+    -- If neither indicator can show right now, ensure overlay stays hidden
+    if (not allowIcon) and (not allowGlow) then
         HidePlateOverlay(plate)
         return
     end
@@ -217,7 +243,7 @@ function Nameplates:UpdateUnit(unit)
     local anyVisible = false
 
     -- 1. Threat Icon
-    if iconPos ~= "off" then
+    if allowIcon then
         overlay.icon:SetTexture(tierInfo.texture)
         overlay.icon:Show()
         anyVisible = true
@@ -225,15 +251,20 @@ function Nameplates:UpdateUnit(unit)
         overlay.icon:Hide()
     end
 
-    -- 2. Threat Glow (Role-Aware)
-    local shouldGlow, shouldPulse = NS.Threat.ShouldGlowForTier(tier, glowMode)
-    if shouldGlow then
-        local c = tierInfo.color
-        SetGlowColor(overlay.glow, c[1], c[2], c[3])
-        overlay.glow:SetAlpha(1.0)
-        overlay.glow:Show()
-        pulsingOverlays[overlay] = shouldPulse and true or nil
-        anyVisible = true
+    -- 2. Threat Glow (Class/Form Auto-Detected or Manual)
+    if allowGlow then
+        local shouldGlow, shouldPulse = NS.Threat.ShouldGlowForTier(tier, glowMode, nil, glowEnabled, glowAuto)
+        if shouldGlow then
+            local c = tierInfo.color
+            SetGlowColor(overlay.glow, c[1], c[2], c[3])
+            overlay.glow:SetAlpha(1.0)
+            overlay.glow:Show()
+            pulsingOverlays[overlay] = shouldPulse and true or nil
+            anyVisible = true
+        else
+            pulsingOverlays[overlay] = nil
+            overlay.glow:Hide()
+        end
     else
         pulsingOverlays[overlay] = nil
         overlay.glow:Hide()

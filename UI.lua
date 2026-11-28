@@ -15,20 +15,20 @@ local BAR_TEXTURE = "Interface\\Buttons\\WHITE8x8"
 
 -- FFXIV-inspired palette
 local COLORS = {
-    rowBg         = { 0.05, 0.06, 0.09, 0.62 },
-    rowBgTarget   = { 0.14, 0.12, 0.07, 0.78 },
-    rowBorder     = { 0.18, 0.20, 0.26, 0.80 },
+    rowBg         = { 0.04, 0.05, 0.08, 0.78 },
+    rowBgTarget   = { 0.24, 0.18, 0.05, 0.42 },
+    rowBorder     = { 0.18, 0.20, 0.26, 0.85 },
     targetBorder  = { 0.98, 0.84, 0.36, 0.95 },
-    hpBg          = { 0.06, 0.04, 0.05, 0.90 },
-    hpFill        = { 0.86, 0.23, 0.25, 1.00 },
-    hpFillBoss    = { 0.90, 0.26, 0.34, 1.00 },
+    hpBg          = { 0.05, 0.03, 0.04, 0.92 },
+    hpFill        = { 0.88, 0.24, 0.26, 1.00 },
+    hpFillBoss    = { 0.92, 0.26, 0.36, 1.00 },
     hpBorder      = { 0.02, 0.02, 0.03, 0.95 },
-    castBg        = { 0.07, 0.06, 0.08, 0.88 },
+    castBg        = { 0.06, 0.05, 0.07, 0.90 },
     castFill      = { 0.94, 0.66, 0.18, 1.00 },
     castNoInt     = { 0.72, 0.20, 0.24, 1.00 },
     castBorder    = { 0.24, 0.20, 0.16, 0.95 },
-    headerBg      = { 0.08, 0.10, 0.14, 0.85 },
-    nameText      = { 0.96, 0.96, 0.98, 1.00 },
+    headerBg      = { 0.08, 0.10, 0.14, 0.88 },
+    nameText      = { 1.00, 1.00, 1.00, 1.00 },
     castText      = { 1.00, 1.00, 1.00, 1.00 },
 }
 
@@ -95,10 +95,10 @@ local function CreateEnemyRow(parent, index)
 
     row.borders = AddBorder(row, unpack(COLORS.rowBorder))
 
-    -- Target highlight glow overlay (supports SetAlphaFromBoolean for 12.0+ secret UnitIsUnit)
+    -- Target highlight glow (sits ABOVE row.bg, strictly BELOW row.content so it never dims icon/text/bar)
     row.targetGlow = CreateFrame("Frame", nil, row)
     row.targetGlow:SetAllPoints(row)
-    row.targetGlow:SetFrameLevel(row:GetFrameLevel() + 2)
+    row.targetGlow:SetFrameLevel(row:GetFrameLevel() + 1)
     row.targetGlow.bg = row.targetGlow:CreateTexture(nil, "BACKGROUND")
     row.targetGlow.bg:SetAllPoints(row.targetGlow)
     row.targetGlow.bg:SetColorTexture(unpack(COLORS.rowBgTarget))
@@ -111,26 +111,40 @@ local function CreateEnemyRow(parent, index)
     row.targetGlow.accent:SetWidth(3)
     row.targetGlow:SetAlpha(0)
 
-    -- Left: Threat Icon
-    row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(ICON_SIZE, ICON_SIZE)
-    row.icon:SetPoint("LEFT", row, "LEFT", 6, 0)
+    -- Foreground content container (strictly above targetGlow so icons, text, and bars stay 100% crisp)
+    local content = CreateFrame("Frame", nil, row)
+    content:SetAllPoints(row)
+    content:SetFrameLevel(row:GetFrameLevel() + 3)
+    content:EnableMouse(false)
+    row.content = content
 
-    -- Center-Top: Enemy Name
-    row.nameText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.nameText:SetPoint("TOPLEFT", row, "TOPLEFT", ICON_SIZE + 12, -3)
-    row.nameText:SetPoint("TOPRIGHT", row, "TOPRIGHT", -6, -3)
+    -- Left: Threat Icon
+    row.icon = content:CreateTexture(nil, "OVERLAY")
+    row.icon:SetSize(ICON_SIZE, ICON_SIZE)
+    row.icon:SetPoint("LEFT", content, "LEFT", 6, 0)
+
+    -- Center-Top: Enemy Name (outlined + shadowed for crisp legibility)
+    row.nameText = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if row.nameText.GetFont and row.nameText.SetFont then
+        local fontPath, fontSize = row.nameText:GetFont()
+        if fontPath then
+            row.nameText:SetFont(fontPath, fontSize or 11, "OUTLINE")
+        end
+    end
+    row.nameText:SetPoint("TOPLEFT", content, "TOPLEFT", ICON_SIZE + 12, -3)
+    row.nameText:SetPoint("TOPRIGHT", content, "TOPRIGHT", -6, -3)
     row.nameText:SetJustifyH("LEFT")
     row.nameText:SetWordWrap(false)
     row.nameText:SetTextColor(unpack(COLORS.nameText))
     row.nameText:SetShadowOffset(1, -1)
-    row.nameText:SetShadowColor(0, 0, 0, 0.95)
+    row.nameText:SetShadowColor(0, 0, 0, 1.0)
 
     -- Center-Bottom: Small Health Bar directly below the name
-    local hpContainer = CreateFrame("Frame", nil, row)
-    hpContainer:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", ICON_SIZE + 12, 4)
-    hpContainer:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 4)
+    local hpContainer = CreateFrame("Frame", nil, content)
+    hpContainer:SetPoint("BOTTOMLEFT", content, "BOTTOMLEFT", ICON_SIZE + 12, 4)
+    hpContainer:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", -6, 4)
     hpContainer:SetHeight(HEALTH_BAR_HEIGHT)
+    hpContainer:SetFrameLevel(content:GetFrameLevel() + 1)
     hpContainer.bg = hpContainer:CreateTexture(nil, "BACKGROUND")
     hpContainer.bg:SetAllPoints(hpContainer)
     hpContainer.bg:SetColorTexture(unpack(COLORS.hpBg))
@@ -139,6 +153,7 @@ local function CreateEnemyRow(parent, index)
     local hpBar = CreateFrame("StatusBar", nil, hpContainer)
     hpBar:SetPoint("TOPLEFT", hpContainer, "TOPLEFT", 1, -1)
     hpBar:SetPoint("BOTTOMRIGHT", hpContainer, "BOTTOMRIGHT", -1, 1)
+    hpBar:SetFrameLevel(hpContainer:GetFrameLevel() + 1)
     hpBar:SetStatusBarTexture(BAR_TEXTURE)
     hpBar:SetStatusBarColor(unpack(COLORS.hpFill))
     hpBar:SetMinMaxValues(0, 1)
@@ -189,6 +204,12 @@ local function CreateEnemyRow(parent, index)
     castTextFrame:SetFrameLevel(castBar:GetFrameLevel() + 3)
 
     local castText = castTextFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if castText.GetFont and castText.SetFont then
+        local fontPath, fontSize = castText:GetFont()
+        if fontPath then
+            castText:SetFont(fontPath, fontSize or 11, "OUTLINE")
+        end
+    end
     castText:SetPoint("LEFT", castTextFrame, "LEFT", 4, 0)
     castText:SetPoint("RIGHT", castTextFrame, "RIGHT", -4, 0)
     castText:SetJustifyH("CENTER")
