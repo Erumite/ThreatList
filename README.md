@@ -1,6 +1,37 @@
 # ThreatList
 
-A lightweight, display-only World of Warcraft: Forever (`Interface: 16001`) threat HUD modeled after **Final Fantasy XIV's Enemy List**.
+A lightweight, display-only World of Warcraft: Forever (`Interface: 16001`) threat HUD modeled after **Final Fantasy XIV's Enemy List**, with optional enemy nameplate threat icons and role-aware threat glows.
+
+## How to Install
+
+1. **Unzip** the downloaded `ThreatList-v*.zip` file.
+2. **Copy the `ThreatList` folder** into your World of Warcraft: Forever `AddOns` directory:
+   - **Windows (default Battle.net):**
+     `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
+   - **macOS:**
+     `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
+   - **Linux (Steam / Proton):**
+     `~/.local/share/Steam/steamapps/compatdata/<AppID>/pfx/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/`
+3. **Verify the folder structure** — make sure `ThreatList.toc` is directly inside `AddOns\ThreatList\` (not nested inside `ThreatList\ThreatList\`):
+   ```text
+   _forever_/Interface/AddOns/ThreatList/
+     ├── ThreatList.toc
+     ├── Core.lua
+     ├── Threat.lua
+     ├── Units.lua
+     ├── UI.lua
+     ├── Nameplates.lua
+     ├── Settings.lua
+     └── Media/
+   ```
+4. **Fully restart World of Warcraft** if the game was already running (a `/reload` alone will not detect a newly installed addon).
+5. On the character select screen, click **AddOns** and confirm **ThreatList** is checked.
+
+## First-Time Setup In-Game
+
+- Type `/tl options` to open the settings window (icon placement, party-only toggles, glow mode, etc.).
+- Type `/tl test` to show sample enemies with all 6 threat icons and cast bars.
+- Type `/tl unlock` to drag the enemy list into position, then `/tl lock` when finished.
 
 ## Features
 
@@ -20,21 +51,13 @@ A lightweight, display-only World of Warcraft: Forever (`Interface: 16001`) thre
 - **WoW: Forever / 12.0 Secret-Value Safe:** Uses native `StatusBar` pass-through for health, `UnitCastingDuration` / `UnitChannelDuration` with `SetTimerDuration` for cast bars, `SetAlphaFromBoolean` for secret booleans, and safe fallbacks when detailed threat percentages are restricted in instances.
 - **Display-Only HUD:** Mouse-transparent while locked so it never blocks clicks or camera movement in combat.
 
-## Installation
-
-Copy the `ThreatList` folder into your WoW: Forever AddOns directory:
-
-```text
-<WoW Install>/_forever_/Interface/AddOns/ThreatList/
-```
-
 ## Slash Commands
 
 | Command | Description |
 | --- | --- |
 | `/tl options` | Open the standalone ThreatList settings window |
 | `/tl status` | Print current nameplate settings and live auto-detected role |
-| `/tl test` | Toggle preview mode showing all 5 threat icons, health bars, target highlight, and cast bars |
+| `/tl test` | Toggle preview mode showing all 6 threat icons, health bars, target highlight, and cast bars |
 | `/tl unlock` | Unlock the frame and drag the header to reposition |
 | `/tl lock` | Lock the frame (mouse-transparent) |
 | `/tl scale <0.5-2.0>` | Scale the HUD size |
