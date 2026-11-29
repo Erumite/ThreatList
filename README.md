@@ -6,12 +6,13 @@ A lightweight, display-only World of Warcraft: Forever (`Interface: 16001`) thre
 
 - **FFXIV-Style Vertical Enemy List:** Lists active combat enemies with their name and a compact health bar directly underneath.
 - **Right-Side Cast Bars:** Displays an enemy's active cast or channel bar to the right of their name with the spell name overlaid. Uninterruptible casts are visually distinguished.
-- **5-Tier Threat Icons:** Displays your threat standing to the left of each enemy's name:
+- **6-Tier Threat Icons:** Displays your threat standing to the left of each enemy's name:
   - **Green Circle:** 0% – 50% of tank threat
   - **Yellow Triangle (Up):** 50% – 80% of tank threat
   - **Orange Triangle (Down):** 80% – 99% of tank threat
   - **Red Square:** 100% – 200% (or while tanking: up to 200% lead over #2 threat)
-  - **Red Star:** >200% (or while tanking: >200% lead over #2 threat)
+  - **Red Star:** >200% – 500% (or while tanking: >200% – 500% lead over #2 threat)
+  - **Double Red Star (10-point starburst):** >500% (or while tanking: >500% lead over #2 threat)
 - **Nameplate Threat Icons & Class/Form Auto-Detected Glow:** Optionally places the same threat icon next to each enemy's nameplate (`left`, `right`, `top`, `bottom`, or `off`) and adds a color-coded glow behind enemy health bars:
   - **Auto-detect (default, toggleable in Settings):** Automatically switches between `tank` and `dps` glow modes based on your class and active form/stance/tank buff (e.g., Druid Bear Form vs Cat Form, Warrior Defensive vs Battle/Berserker Stance, Paladin Righteous Fury, Warlock Metamorphosis, Shaman Way of Earth, Rogue Just a Flesh Wound, DK Blood Presence), falling back to group/spec role.
   - **Manual modes (`dps`, `tank`, `all`, `off`):** Disable auto-detect in Settings (`/tl options`) or via `/tl npauto` to choose manually.

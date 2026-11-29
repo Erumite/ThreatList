@@ -458,7 +458,7 @@ end
 local TEST_ENEMIES = {
     {
         name = "Ragnaros, Firelord",
-        tier = 5,
+        tier = 6,
         hp = 0.78,
         isBoss = true,
         isTarget = true,
@@ -466,6 +466,14 @@ local TEST_ENEMIES = {
         castDuration = 3.2,
         castOffset = 0.4,
         notInterruptible = true,
+    },
+    {
+        name = "Majordomo Executus",
+        tier = 5,
+        hp = 0.84,
+        isBoss = true,
+        isTarget = false,
+        castSpell = nil,
     },
     {
         name = "Core Hound Packleader",
