@@ -169,6 +169,13 @@ function SettingsUI:Refresh()
     if controls.glowPartyOnly then
         controls.glowPartyOnly:SetChecked(db.npGlowPartyOnly and true or false)
     end
+    if controls.debugLogging then
+        controls.debugLogging:SetChecked(db.debugLogging and true or false)
+    end
+    if controls.debugCountText then
+        local count = (type(db.debugLog) == "table") and #db.debugLog or 0
+        controls.debugCountText:SetText(string.format("|cffaaaaaaEntries: %d / %d|r", count, NS.MAX_DEBUG_ENTRIES or 500))
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -181,7 +188,7 @@ function SettingsUI:Initialize()
     end
 
     window = CreateFrame("Frame", "ThreatListOptionsWindow", UIParent)
-    window:SetSize(450, 445)
+    window:SetSize(450, 525)
     window:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
     window:SetFrameStrata("DIALOG")
     window:SetClampedToScreen(true)
@@ -386,6 +393,50 @@ function SettingsUI:Initialize()
             end
         end
     )
+
+    -- Section 4: Debug Logging (Opt-In, Zero Overhead When Off)
+    local secDebug = CreateSectionHeader(window, "Diagnostics", controls.glowPartyOnly, -14)
+
+    controls.debugLogging = CreateCheckbox(
+        window,
+        "Enable debug logging (writes to SavedVariables on /reload)",
+        secDebug,
+        -6,
+        function(checked)
+            NS.db.debugLogging = checked
+            if checked and NS.DebugLog then
+                NS.DebugLog("SYS", "Debug logging enabled via Options (v" .. (NS.version or "1.0.0") .. ")")
+            end
+        end
+    )
+
+    local debugRow = CreateFrame("Frame", nil, window)
+    debugRow:SetPoint("TOPLEFT", controls.debugLogging, "BOTTOMLEFT", 0, -6)
+    debugRow:SetSize(410, 24)
+
+    local snapBtn = CreateFrame("Button", nil, debugRow, "UIPanelButtonTemplate")
+    snapBtn:SetSize(120, 22)
+    snapBtn:SetPoint("LEFT", debugRow, "LEFT", 0, 0)
+    snapBtn:SetText("Snapshot Target")
+    snapBtn:SetScript("OnClick", function()
+        if NS.RunDebugSnapshot then
+            NS.RunDebugSnapshot()
+        end
+    end)
+
+    local clearBtn = CreateFrame("Button", nil, debugRow, "UIPanelButtonTemplate")
+    clearBtn:SetSize(96, 22)
+    clearBtn:SetPoint("LEFT", snapBtn, "RIGHT", 6, 0)
+    clearBtn:SetText("Clear Log")
+    clearBtn:SetScript("OnClick", function()
+        if NS.ClearDebugLog then
+            NS.ClearDebugLog()
+        end
+        NS.Print("Debug log cleared.")
+    end)
+
+    controls.debugCountText = debugRow:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    controls.debugCountText:SetPoint("LEFT", clearBtn, "RIGHT", 10, 0)
 
     window:SetScript("OnShow", function()
         SettingsUI:Refresh()

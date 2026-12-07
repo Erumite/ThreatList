@@ -234,7 +234,7 @@ function Nameplates:UpdateUnit(unit)
         return
     end
 
-    local tier = NS.Threat.EvaluateUnit(unit)
+    local tier, _, _, isSecureFallback = NS.Threat.EvaluateUnit(unit)
     local tierInfo = NS.Threat.GetTierInfo(tier)
     local overlay = GetOrCreateOverlay(plate)
 
@@ -253,7 +253,7 @@ function Nameplates:UpdateUnit(unit)
 
     -- 2. Threat Glow (Class/Form Auto-Detected or Manual)
     if allowGlow then
-        local shouldGlow, shouldPulse = NS.Threat.ShouldGlowForTier(tier, glowMode, nil, glowEnabled, glowAuto)
+        local shouldGlow, shouldPulse = NS.Threat.ShouldGlowForTier(tier, glowMode, nil, glowEnabled, glowAuto, isSecureFallback)
         if shouldGlow then
             local c = tierInfo.color
             SetGlowColor(overlay.glow, c[1], c[2], c[3])

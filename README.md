@@ -68,4 +68,6 @@ A lightweight, display-only World of Warcraft: Forever (`Interface: 16001`) thre
 | `/tl npiconparty` / `/tl npglowparty` / `/tl npparty` | Toggle showing nameplate icons and/or glow only while in a party or raid |
 | `/tl npauto` | Toggle class/form auto-detection for nameplate glow mode |
 | `/tl npglow <auto\|dps\|tank\|all\|on\|off>` | Configure nameplate threat glow mode |
+| `/tl debug` | Print (and log if enabled) a raw threat snapshot for your target & its nameplate |
+| `/tl debuglog [on\|off\|clear]` | Toggle opt-in debug logging to `SavedVariables/ThreatList.lua` (off by default) |
 | `/tl reset` | Reset position and settings to defaults |
