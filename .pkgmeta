@@ -1,0 +1,5 @@
+package-as: ThreatList
+
+ignore:
+  - AGENTS.md
+  - package.sh

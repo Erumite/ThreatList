@@ -10,7 +10,7 @@ Developer & agent reference for **ThreatList**, a display-only **World of Warcra
 - **Lua Runtime:** WoW embeds **Lua 5.1** (use global `unpack`, `wipe`; avoid Lua 5.2+ features such as `goto`, `table.unpack`, bitwise operators).
 - **Local WoW AddOns Directory:**
   `/var/home/Eremite/.local/share/Steam/steamapps/compatdata/3357858172/pfx/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/ThreatList/`
-- **Packaging:** Run `./package.sh` to generate `dist/ThreatList-v<version>.zip` (with `INSTALL.txt` at the zip root and release files inside `ThreatList/`). `dist/` is git-ignored.
+- **Packaging:** CurseForge packager uses `.pkgmeta` (`package-as: ThreatList`, ignoring `AGENTS.md` and `package.sh`). For local zip builds, run `./package.sh` to generate `dist/ThreatList-v<version>.zip` (with `INSTALL.txt` at the zip root and release files inside `ThreatList/`). `dist/` is git-ignored.
 
 | File | Responsibility |
 | --- | --- |
@@ -22,6 +22,7 @@ Developer & agent reference for **ThreatList**, a display-only **World of Warcra
 | `Nameplates.lua` | Zero-taint overlay pool for Blizzard default enemy nameplates (threat icon + 3-ring layered glow + urgency pulse + party-only toggles). |
 | `Settings.lua` | Standalone, zero-taint `/tl options` popup window (`ThreatListOptionsWindow`). |
 | `Media/*.tga` | Six 64×64 uncompressed 32-bit BGRA `.tga` threat icons (`16402` bytes each). |
+| `.pkgmeta` | CurseForge packager configuration (`package-as: ThreatList`, ignores dev/packaging files). |
 | `package.sh` | Builds shareable release zip in `dist/`. |
 
 > **WoW Asset Cache Note:** Modifying existing `.lua` files only needs `/reload` in-game, but adding any **new `.lua` file to `.toc`** or any **new `.tga` texture** requires a **full client restart** for WoW to recognize it.
